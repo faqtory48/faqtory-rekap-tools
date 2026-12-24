@@ -264,7 +264,7 @@
     }
 
     let state = loadState();
-    let activeTab = 'w1';
+    let activeTab = 'rekap';
     let viewMode = 'admin'; // 'admin' | 'client'
     let isSharedSnapshot = false;
     let editingId = null;
@@ -280,19 +280,10 @@
       }
     }
 
+    // Link pendek klien: otomatis memuat ./data.json dari repo GitHub Pages
     function buildShareURL() {
-      const compactState = {
-        monthLabel: state.monthLabel,
-        startStock: Math.max(0, Math.round(num(state.startStock))),
-        defaultRate: Math.max(0, num(state.defaultRate)),
-        hpp: Math.max(0, num(state.hpp)),
-        giftMode: state.giftMode === 'cash' ? 'cash' : 'sheet',
-        weekPeriods: state.weekPeriods,
-        transactions: state.transactions
-      };
-      const token = encodeSharePayload(compactState);
       const base = `${window.location.origin}${window.location.pathname}`;
-      return `${base}#share=${token}`;
+      return `${base}?view=client`;
     }
 
     function copyTextFallback(text) {
@@ -315,26 +306,36 @@
 
     function copyShareLink() {
       const shareUrl = buildShareURL();
-      if (shareUrl.length > 32000) {
-        showToast('Data terlalu panjang untuk link URL. Gunakan Cadangan JSON untuk kirim file.', 'warning');
-        return;
-      }
       if (copyTextFallback(shareUrl)) {
-        showToast('Link rekap hanya-baca tersalin! Siap tempel ke grup.', 'success');
+        showToast('Link rekap klien tersalin! Siap tempel ke grup.', 'success');
       } else {
         showToast('Gagal salin otomatis di peramban ini.', 'warning');
       }
     }
 
     function exitClientShareView() {
-      if (window.location.hash.includes('share=')) {
-        history.replaceState(null, '', window.location.pathname + window.location.search);
-      }
+      const url = new URL(window.location.href);
+      url.searchParams.delete('view');
+      url.searchParams.delete('mode');
+      url.hash = '';
+      history.replaceState(null, '', url.pathname + url.search);
       isSharedSnapshot = false;
       state = loadState();
       viewMode = 'admin';
       render();
       showToast('Kembali ke Mode Admin (data lokal peramban).', 'info');
+    }
+
+    async function loadRemoteDataJson() {
+      try {
+        const res = await fetch(`./data.json?t=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) return null;
+        const parsed = await res.json();
+        if (!parsed || !Array.isArray(parsed.transactions)) return null;
+        return hydrateStateFromParsed(parsed);
+      } catch (e) {
+        return null;
+      }
     }
 
     function computeAllWeeks() {
@@ -771,17 +772,6 @@
             </div>
             <div class="lg:col-span-2">
               <label class="block text-xs text-slate-400 mb-1">Keterangan Transaksi</label>
-              <input id="tx-desc" type="text" placeholder="Contoh: Sold Robux / Gift Viewers" value="${esc(editingTx?.desc || '')}" class="w-full rounded-xl bg-slate-950/80 border border-slate-700/80 px-3 py-2 text-sm text-white" required />
-            </div>
-          </div>
-
-          <form id="tx-form" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3.5">
-            <div>
-              <label class="block text-xs text-slate-400 mb-1">Tanggal</label>
-              <input id="tx-date" type="date" value="${esc(editingTx?.date || getTodayISO())}" class="w-full rounded-xl bg-slate-950/80 border border-slate-700/80 px-3 py-2 text-sm text-white" required />
-            </div>
-            <div class="lg:col-span-2">
-              <label class="block text-xs text-slate-400 mb-1">Keterangan Transaksi</label>
               <input id="tx-desc" type="text" placeholder="Contoh: Jual Robux / Hadiah Penonton" value="${esc(editingTx?.desc || '')}" class="w-full rounded-xl bg-slate-950/80 border border-slate-700/80 px-3 py-2 text-sm text-white" required />
             </div>
             <div>
@@ -858,7 +848,7 @@
       `;
 
       const rowsHTML = ws.rows.length === 0
-        ? `<tr><td colspan="${isClient ? 10 : 11}" class="py-10 text-center text-slate-400">Belum ada transaksi di ${ws.label}.</td></tr>`
+        ? `<tr><td colspan="${isClient ? 9 : 10}" class="py-10 text-center text-slate-400">Belum ada transaksi di ${ws.label}.</td></tr>`
         : ws.rows.map((t, idx) => {
             const grossNormal = Math.round(num(t.qty) * num(t.rate));
             const disc = t.cashStatus === 'Pemasukan' ? Math.max(0, grossNormal - num(t.totalRp)) : 0;
@@ -1461,14 +1451,33 @@ const gift = transactions.filter(t =&gt; t.isGiftNonCash === true);</pre>
     });
 
     const sharedFromUrl = loadSharedStateFromURL();
+    const urlParams = new URLSearchParams(window.location.search || '');
+    const isClientQuery = urlParams.get('view') === 'client' || urlParams.get('mode') === 'client';
+
     if (sharedFromUrl) {
       state = sharedFromUrl;
       isSharedSnapshot = true;
       viewMode = 'client';
       activeTab = 'rekap';
       showToast('Membuka rekap bersama (Mode Hanya Baca).', 'info');
+      render();
+    } else if (isClientQuery) {
+      render();
+      loadRemoteDataJson().then(remoteState => {
+        if (remoteState) {
+          state = remoteState;
+          isSharedSnapshot = true;
+          viewMode = 'client';
+          activeTab = 'rekap';
+          showToast('Memuat rekap dari data.json (Mode Hanya Baca).', 'info');
+          render();
+        } else {
+          showToast('Gagal memuat data.json, menampilkan data lokal.', 'warning');
+        }
+      });
+    } else {
+      render();
     }
-    render();
   </script>
 </body>
 </html>
