@@ -1,0 +1,1474 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FAQTORY.ID — Robux Tracker &amp; Auto Rekap Bulanan (MVP Kosongan v2)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background: #070b14;
+      color: #e5e7eb;
+    }
+    .glass-card {
+      background: linear-gradient(180deg, rgba(23, 41, 74, 0.88) 0%, rgba(15, 27, 51, 0.92) 100%);
+      border: 1px solid rgba(125, 179, 232, 0.24);
+      backdrop-filter: blur(10px);
+      box-shadow: 0 12px 30px rgba(2, 8, 23, 0.45);
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0b1220; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+  </style>
+</head>
+<body class="min-h-screen overflow-x-hidden">
+  <div id="app" class="min-h-screen flex flex-col"></div>
+
+  <!-- Modal Konfirmasi Kustom (tanpa confirm/alert) -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+    <div class="glass-card w-full max-w-md rounded-2xl p-6 shadow-2xl border border-slate-700/70">
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+        </div>
+        <div class="min-w-0 flex-1">
+          <h3 id="confirm-title" class="text-base font-bold text-white">Konfirmasi Tindakan</h3>
+          <p id="confirm-message" class="text-sm text-slate-300 mt-1 leading-relaxed"></p>
+        </div>
+      </div>
+      <div class="mt-6 flex items-center justify-end gap-2.5">
+        <button id="confirm-cancel-btn" type="button" class="px-4 py-2 rounded-xl text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">Batal</button>
+        <button id="confirm-ok-btn" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold bg-rose-600 hover:bg-rose-500 text-white transition">Ya, Lanjutkan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Input file tersembunyi untuk Impor JSON -->
+  <input id="import-json-input" type="file" accept=".json,application/json" class="hidden" />
+
+  <script>
+    const STORAGE_KEY = 'faqtory_robux_kosongan_v2_state';
+    const WEEKS = [
+      { key: 'w1', label: 'Week 1', defaultPeriod: '1–7 Des 2026', startDay: 1, endDay: 7 },
+      { key: 'w2', label: 'Week 2', defaultPeriod: '8–14 Des 2026', startDay: 8, endDay: 14 },
+      { key: 'w3', label: 'Week 3', defaultPeriod: '15–21 Des 2026', startDay: 15, endDay: 21 },
+      { key: 'w4', label: 'Week 4', defaultPeriod: '22–25 Des 2026', startDay: 22, endDay: 31 }
+    ];
+
+    function getDefaultState() {
+      return {
+        monthLabel: 'Desember 2026',
+        startStock: 16700,
+        defaultRate: 160,
+        hpp: 0,
+        giftMode: 'sheet', // 'sheet' | 'cash'
+        weekPeriods: {
+          w1: '1–7 Des 2026',
+          w2: '8–14 Des 2026',
+          w3: '15–21 Des 2026',
+          w4: '22–25 Des 2026'
+        },
+        transactions: []
+      };
+    }
+
+    function num(v) {
+      const n = Number(v);
+      return Number.isFinite(n) ? n : 0;
+    }
+
+    function esc(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function isUrl(str) {
+      return /^https?:\/\/\S+$/i.test(String(str || '').trim());
+    }
+
+    function fmtRp(n) {
+      const v = Math.round(num(n));
+      const sign = v < 0 ? '-' : '';
+      return sign + 'Rp ' + Math.abs(v).toLocaleString('id-ID');
+    }
+
+    function fmtRbx(n) {
+      return Math.round(num(n)).toLocaleString('id-ID') + ' Rb';
+    }
+
+    function fmtRate(n) {
+      const v = num(n);
+      if (!Number.isFinite(v) || v === 0) return 'Rp 0';
+      return 'Rp ' + v.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const palette = {
+        success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-100',
+        error: 'bg-rose-950/95 border-rose-500/50 text-rose-100',
+        warning: 'bg-amber-950/95 border-amber-500/50 text-amber-100',
+        info: 'bg-slate-900/95 border-sky-500/50 text-slate-100'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto border rounded-xl px-4 py-3 text-sm font-medium shadow-xl transition-all ${palette[type] || palette.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(8px)';
+        setTimeout(() => el.remove(), 220);
+      }, 3000);
+    }
+
+    function getTodayISO() {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function normalizeTransaction(raw) {
+      const stockStatus = ['Stok Masuk', 'Stok Keluar', 'Tidak Ada'].includes(raw?.stockStatus)
+        ? raw.stockStatus
+        : 'Stok Keluar';
+      const cashStatus = ['Pemasukan', 'Pengeluaran'].includes(raw?.cashStatus)
+        ? raw.cashStatus
+        : 'Pemasukan';
+      const adjType = ['Normal', 'Diskon', 'Genap', 'Keduanya'].includes(raw?.adjType)
+        ? raw.adjType
+        : 'Normal';
+      const qty = stockStatus === 'Tidak Ada' ? 0 : Math.max(0, Math.round(num(raw?.qty)));
+      const rate = Math.max(0, num(raw?.rate));
+      const bonusRobux = stockStatus === 'Stok Keluar' && (adjType === 'Genap' || adjType === 'Keduanya')
+        ? Math.max(0, Math.round(num(raw?.bonusRobux)))
+        : 0;
+      const discountRp = cashStatus === 'Pemasukan' && (adjType === 'Diskon' || adjType === 'Keduanya')
+        ? Math.max(0, Math.round(num(raw?.discountRp)))
+        : 0;
+      const grossNormalRp = Math.round(qty * rate);
+      const totalRp = raw?.totalRp !== undefined && raw?.totalRp !== null && raw?.totalRp !== ''
+        ? Math.max(0, Math.round(num(raw.totalRp)))
+        : Math.max(0, grossNormalRp - discountRp);
+
+      return {
+        id: raw?.id || ('tx_' + Math.random().toString(36).slice(2, 9)),
+        week: ['w1', 'w2', 'w3', 'w4'].includes(raw?.week) ? raw.week : 'w1',
+        date: raw?.date || getTodayISO(),
+        desc: String(raw?.desc || 'Transaksi').trim(),
+        stockStatus,
+        qty,
+        rate,
+        cashStatus,
+        isGiftNonCash: Boolean(raw?.isGiftNonCash),
+        adjType,
+        discountRp,
+        bonusRobux,
+        totalRp,
+        manualTotal: Boolean(raw?.manualTotal),
+        note: String(raw?.note || '').trim(),
+        proof: String(raw?.proof || '').trim()
+      };
+    }
+
+    function encodeSharePayload(obj) {
+      const json = JSON.stringify(obj);
+      const bytes = new TextEncoder().encode(json);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 1) {
+        bin += String.fromCharCode(bytes[i]);
+      }
+      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function decodeSharePayload(encoded) {
+      if (!encoded) return null;
+      const b64 = encoded.replace(/-/g, '+').replace(/_/g, '/');
+      const pad = b64.length % 4 === 0 ? '' : '='.repeat(4 - (b64.length % 4));
+      const bin = atob(b64 + pad);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i += 1) {
+        bytes[i] = bin.charCodeAt(i);
+      }
+      const json = new TextDecoder().decode(bytes);
+      return JSON.parse(json);
+    }
+
+    function hydrateStateFromParsed(parsed) {
+      const def = getDefaultState();
+      const txs = Array.isArray(parsed?.transactions)
+        ? parsed.transactions.map(normalizeTransaction)
+        : [];
+      return {
+        ...def,
+        ...parsed,
+        weekPeriods: { ...def.weekPeriods, ...(parsed?.weekPeriods || {}) },
+        transactions: txs
+      };
+    }
+
+    function loadSharedStateFromURL() {
+      try {
+        const hash = window.location.hash || '';
+        const search = window.location.search || '';
+        const hashMatch = hash.match(/share=([^&]+)/);
+        const queryMatch = search.match(/[?&]share=([^&]+)/);
+        const encoded = hashMatch ? hashMatch[1] : (queryMatch ? queryMatch[1] : '');
+        if (!encoded) return null;
+        const parsed = decodeSharePayload(encoded);
+        if (!parsed || !Array.isArray(parsed.transactions)) return null;
+        return hydrateStateFromParsed(parsed);
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return getDefaultState();
+        return hydrateStateFromParsed(JSON.parse(raw));
+      } catch (e) {
+        return getDefaultState();
+      }
+    }
+
+    let state = loadState();
+    let activeTab = 'w1';
+    let viewMode = 'admin'; // 'admin' | 'client'
+    let isSharedSnapshot = false;
+    let editingId = null;
+    let manualTotalEnabled = false;
+    let charts = { bar: null, line: null, doughnut: null };
+
+    function saveState() {
+      if (isSharedSnapshot) return;
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        showToast('Gagal menyimpan ke peramban (cek ruang penyimpanan).', 'error');
+      }
+    }
+
+    function buildShareURL() {
+      const compactState = {
+        monthLabel: state.monthLabel,
+        startStock: Math.max(0, Math.round(num(state.startStock))),
+        defaultRate: Math.max(0, num(state.defaultRate)),
+        hpp: Math.max(0, num(state.hpp)),
+        giftMode: state.giftMode === 'cash' ? 'cash' : 'sheet',
+        weekPeriods: state.weekPeriods,
+        transactions: state.transactions
+      };
+      const token = encodeSharePayload(compactState);
+      const base = `${window.location.origin}${window.location.pathname}`;
+      return `${base}#share=${token}`;
+    }
+
+    function copyTextFallback(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try {
+        ok = document.execCommand('copy');
+      } catch (e) {
+        ok = false;
+      }
+      document.body.removeChild(ta);
+      return ok;
+    }
+
+    function copyShareLink() {
+      const shareUrl = buildShareURL();
+      if (shareUrl.length > 32000) {
+        showToast('Data terlalu panjang untuk link URL. Gunakan Cadangan JSON untuk kirim file.', 'warning');
+        return;
+      }
+      if (copyTextFallback(shareUrl)) {
+        showToast('Link rekap hanya-baca tersalin! Siap tempel ke grup.', 'success');
+      } else {
+        showToast('Gagal salin otomatis di peramban ini.', 'warning');
+      }
+    }
+
+    function exitClientShareView() {
+      if (window.location.hash.includes('share=')) {
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+      }
+      isSharedSnapshot = false;
+      state = loadState();
+      viewMode = 'admin';
+      render();
+      showToast('Kembali ke Mode Admin (data lokal peramban).', 'info');
+    }
+
+    function computeAllWeeks() {
+      let runningStock = Math.max(0, Math.round(num(state.startStock)));
+      const weekSummaries = [];
+      let totalMasuk = 0;
+      let totalKeluarBase = 0;
+      let totalBonusRobux = 0;
+      let totalKeluar = 0;
+      let totalPemasukan = 0;
+      let totalGrossNormal = 0;
+      let totalDiskonRp = 0;
+      let totalPengeluaranSheet = 0;
+      let totalPengeluaranCash = 0;
+      let totalGiftNonCash = 0;
+      let totalGrossAkumulasi = 0;
+
+      for (const w of WEEKS) {
+        const rows = state.transactions.filter(t => t.week === w.key);
+        const startStock = runningStock;
+        const masuk = rows.filter(t => t.stockStatus === 'Stok Masuk').reduce((s, t) => s + num(t.qty), 0);
+        const keluarBase = rows.filter(t => t.stockStatus === 'Stok Keluar').reduce((s, t) => s + num(t.qty), 0);
+        const bonus = rows.filter(t => t.stockStatus === 'Stok Keluar').reduce((s, t) => s + num(t.bonusRobux), 0);
+        const keluar = keluarBase + bonus;
+        const endStock = startStock + masuk - keluar;
+
+        const pemasukanRows = rows.filter(t => t.cashStatus === 'Pemasukan');
+        const pemasukan = pemasukanRows.reduce((s, t) => s + num(t.totalRp), 0);
+        const grossNormal = pemasukanRows.reduce((s, t) => s + Math.round(num(t.qty) * num(t.rate)), 0);
+        const diskon = pemasukanRows.reduce((s, t) => s + Math.max(0, Math.round(num(t.qty) * num(t.rate)) - num(t.totalRp)), 0);
+
+        const pengeluaranRows = rows.filter(t => t.cashStatus === 'Pengeluaran');
+        const pengeluaranSheet = pengeluaranRows.reduce((s, t) => s + num(t.totalRp), 0);
+        const giftNonCash = pengeluaranRows.filter(t => t.isGiftNonCash).reduce((s, t) => s + num(t.totalRp), 0);
+        const pengeluaranCash = pengeluaranSheet - giftNonCash;
+
+        const grossAkumulasi = pemasukan + pengeluaranSheet;
+        const netSheet = pemasukan - pengeluaranSheet;
+        const netCash = pemasukan - pengeluaranCash;
+
+        weekSummaries.push({
+          ...w,
+          period: state.weekPeriods[w.key] || w.defaultPeriod,
+          count: rows.length,
+          startStock,
+          masuk,
+          keluarBase,
+          bonus,
+          keluar,
+          endStock,
+          pemasukan,
+          grossNormal,
+          diskon,
+          pengeluaranSheet,
+          pengeluaranCash,
+          giftNonCash,
+          grossAkumulasi,
+          netSheet,
+          netCash,
+          rows
+        });
+
+        totalMasuk += masuk;
+        totalKeluarBase += keluarBase;
+        totalBonusRobux += bonus;
+        totalKeluar += keluar;
+        totalPemasukan += pemasukan;
+        totalGrossNormal += grossNormal;
+        totalDiskonRp += diskon;
+        totalPengeluaranSheet += pengeluaranSheet;
+        totalPengeluaranCash += pengeluaranCash;
+        totalGiftNonCash += giftNonCash;
+        totalGrossAkumulasi += grossAkumulasi;
+        runningStock = endStock;
+      }
+
+      const hpp = Math.max(0, num(state.hpp));
+      const estHppOut = totalKeluar * hpp;
+      const estGrossProfit = totalPemasukan - estHppOut;
+      const soldRobuxTotal = state.transactions
+        .filter(t => t.cashStatus === 'Pemasukan' && t.stockStatus === 'Stok Keluar')
+        .reduce((s, t) => s + num(t.qty), 0);
+      const effSellRate = soldRobuxTotal > 0 ? totalPemasukan / soldRobuxTotal : 0;
+
+      return {
+        startStock: Math.max(0, Math.round(num(state.startStock))),
+        totalMasuk,
+        totalKeluarBase,
+        totalBonusRobux,
+        totalKeluar,
+        endStock: runningStock,
+        totalPemasukan,
+        totalGrossNormal,
+        totalDiskonRp,
+        totalPengeluaranSheet,
+        totalPengeluaranCash,
+        totalGiftNonCash,
+        totalGrossAkumulasi,
+        totalNetSheet: totalPemasukan - totalPengeluaranSheet,
+        totalNetCash: totalPemasukan - totalPengeluaranCash,
+        soldRobuxTotal,
+        effSellRate,
+        hpp,
+        estHppOut,
+        estGrossProfit,
+        filledWeeksCount: weekSummaries.filter(w => w.count > 0).length,
+        weekSummaries
+      };
+    }
+
+    function openConfirmModal(title, message, onConfirm) {
+      const modal = document.getElementById('confirm-modal');
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      const okBtn = document.getElementById('confirm-ok-btn');
+      const cancelBtn = document.getElementById('confirm-cancel-btn');
+
+      function cleanup() {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        okBtn.removeEventListener('click', handleOk);
+        cancelBtn.removeEventListener('click', handleCancel);
+      }
+      function handleOk() {
+        cleanup();
+        if (typeof onConfirm === 'function') onConfirm();
+      }
+      function handleCancel() {
+        cleanup();
+      }
+      okBtn.addEventListener('click', handleOk);
+      cancelBtn.addEventListener('click', handleCancel);
+    }
+
+    function destroyCharts() {
+      Object.keys(charts).forEach(k => {
+        if (charts[k]) {
+          charts[k].destroy();
+          charts[k] = null;
+        }
+      });
+    }
+
+    function renderCharts(summary) {
+      destroyCharts();
+      if (typeof Chart === 'undefined') return;
+
+      const barCtx = document.getElementById('chart-weekly-bar');
+      const lineCtx = document.getElementById('chart-stock-line');
+      const doughCtx = document.getElementById('chart-outflow-doughnut');
+
+      const labels = summary.weekSummaries.map(w => w.label);
+      const pemasukanData = summary.weekSummaries.map(w => w.pemasukan);
+      const pengeluaranData = summary.weekSummaries.map(w => state.giftMode === 'cash' ? w.pengeluaranCash : w.pengeluaranSheet);
+      const netData = summary.weekSummaries.map(w => state.giftMode === 'cash' ? w.netCash : w.netSheet);
+
+      if (barCtx) {
+        charts.bar = new Chart(barCtx, {
+          type: 'bar',
+          data: {
+            labels,
+            datasets: [
+              { label: 'Pemasukan', data: pemasukanData, backgroundColor: '#10b981', borderRadius: 6 },
+              { label: 'Pengeluaran', data: pengeluaranData, backgroundColor: '#f43f5e', borderRadius: 6 },
+              { label: 'Net', data: netData, backgroundColor: '#6366f1', borderRadius: 6 }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { labels: { color: '#cbd5e1', boxWidth: 12 } } },
+            scales: {
+              x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.08)' } },
+              y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.08)' } }
+            }
+          }
+        });
+      }
+
+      if (lineCtx) {
+        charts.line = new Chart(lineCtx, {
+          type: 'line',
+          data: {
+            labels: ['Awal', ...labels],
+            datasets: [{
+              label: 'Saldo Stok (Rb)',
+              data: [summary.startStock, ...summary.weekSummaries.map(w => w.endStock)],
+              borderColor: '#38bdf8',
+              backgroundColor: 'rgba(56,189,248,0.16)',
+              fill: true,
+              tension: 0.3,
+              pointRadius: 4
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { labels: { color: '#cbd5e1', boxWidth: 12 } } },
+            scales: {
+              x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.08)' } },
+              y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.08)' } }
+            }
+          }
+        });
+      }
+
+      if (doughCtx) {
+        const sold = state.transactions
+          .filter(t => t.cashStatus === 'Pemasukan' && t.stockStatus === 'Stok Keluar')
+          .reduce((s, t) => s + num(t.qty), 0);
+        const gift = state.transactions
+          .filter(t => t.cashStatus === 'Pengeluaran' && t.isGiftNonCash)
+          .reduce((s, t) => s + num(t.qty) + num(t.bonusRobux), 0);
+        const bonus = summary.totalBonusRobux;
+        const otherOut = Math.max(0, summary.totalKeluar - sold - gift);
+
+        charts.doughnut = new Chart(doughCtx, {
+          type: 'doughnut',
+          data: {
+            labels: ['Terjual', 'Hadiah / Non-Kas', 'Bonus/Genap', 'Keluar Lain'],
+            datasets: [{
+              data: [sold, gift, bonus, otherOut],
+              backgroundColor: ['#10b981', '#f59e0b', '#a855f7', '#64748b'],
+              borderColor: '#0f172a',
+              borderWidth: 2
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom', labels: { color: '#cbd5e1', boxWidth: 12 } } }
+          }
+        });
+      }
+    }
+
+    function renderRekapHTML(summary) {
+      const activeNet = state.giftMode === 'cash' ? summary.totalNetCash : summary.totalNetSheet;
+      const activeExp = state.giftMode === 'cash' ? summary.totalPengeluaranCash : summary.totalPengeluaranSheet;
+      const isClient = viewMode === 'client';
+
+      const settingsCard = isClient ? '' : `
+        <section class="glass-card rounded-2xl p-4 sm:p-5 mb-6">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Stok Awal Bulan (Robux)</label>
+              <input id="cfg-start-stock" type="number" min="0" step="1" value="${esc(state.startStock)}" class="w-full rounded-xl bg-slate-950/80 border border-slate-700/80 px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-sky-500" />
+              <p class="text-[11px] text-slate-400 mt-1">Sisa stok dari bulan lalu, jadi awal Week 1</p>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Rate Jual Bawaan (Rp / Robux)</label>
+              <input id="cfg-default-rate" type="number" min="0" step="1" value="${esc(state.defaultRate)}" class="w-full rounded-xl bg-slate-950/80 border border-slate-700/80 px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-sky-500" />
+              <p class="text-[11px] text-slate-400 mt-1">Otomatis dipakai saat klik isi cepat Jual</p>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">HPP / Modal per Robux (Opsional, Rp)</label>
+              <input id="cfg-hpp" type="number" min="0" step="1" value="${esc(state.hpp)}" class="w-full rounded-xl bg-slate-950/80 border border-slate-700/80 px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-sky-500" />
+              <p class="text-[11px] text-slate-400 mt-1">Isi &gt; 0 untuk estimasi laba riil @HPP</p>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Mode Hitung Hadiah / Promo</label>
+              <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-950/80 border border-slate-700/80">
+                <button type="button" data-gift-mode="sheet" class="gift-mode-btn py-2 rounded-lg text-xs font-semibold transition ${state.giftMode === 'sheet' ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:bg-slate-800'}">Sesuai Sheet</button>
+                <button type="button" data-gift-mode="cash" class="gift-mode-btn py-2 rounded-lg text-xs font-semibold transition ${state.giftMode === 'cash' ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:bg-slate-800'}">Kas Asli</button>
+              </div>
+              <p class="text-[11px] text-slate-400 mt-1">Hadiah ikut memotong Bersih (seperti rumus sheet)</p>
+            </div>
+          </div>
+        </section>
+      `;
+
+      const hppCard = summary.hpp > 0
+        ? `
+          <div class="text-2xl font-bold font-mono tabular-nums ${summary.estGrossProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${fmtRp(summary.estGrossProfit)}</div>
+          <div class="text-xs text-slate-400 mt-1">HPP Keluar: ${fmtRp(summary.estHppOut)} · Nilai Stok: ${fmtRp(summary.endStock * summary.hpp)}</div>
+        `
+        : `
+          <div class="text-sm font-semibold text-indigo-300">Isi HPP / Modal di Pengaturan atas</div>
+          <div class="text-xs text-slate-400 mt-1">untuk melihat estimasi laba riil &amp; nilai sisa stok @HPP.</div>
+        `;
+
+      const weekRowsHTML = summary.weekSummaries.map(w => {
+        const wNet = state.giftMode === 'cash' ? w.netCash : w.netSheet;
+        const wExp = state.giftMode === 'cash' ? w.pengeluaranCash : w.pengeluaranSheet;
+        const statusBadge = w.count > 0
+          ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Terisi</span>`
+          : `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-800 text-slate-400 border border-slate-700">Kosong</span>`;
+        return `
+          <tr data-jump-week="${w.key}" class="cursor-pointer hover:bg-slate-800/60 transition border-b border-slate-800/70">
+            <td class="py-3 px-3 font-semibold text-white">${w.label}</td>
+            <td class="py-3 px-3 text-slate-300 text-xs">${esc(w.period)}</td>
+            <td class="py-3 px-3 text-right font-mono tabular-nums text-slate-200">${w.count}</td>
+            <td class="py-3 px-3 text-right font-mono tabular-nums text-slate-300">${w.startStock.toLocaleString('id-ID')}</td>
+            <td class="py-3 px-3 text-right font-mono tabular-nums text-sky-300">+${w.masuk.toLocaleString('id-ID')}</td>
+            <td class="py-3 px-3 text-right font-mono tabular-nums text-amber-300">-${w.keluar.toLocaleString('id-ID')}</td>
+            <td class="py-3 px-3 text-right font-mono tabular-nums font-semibold text-white">${w.endStock.toLocaleString('id-ID')}</td>
+            <td class="py-3 px-3 text-right font-mono tabular-nums text-emerald-400">${fmtRp(w.pemasukan)}</td>
+            <td class="py-3 px-3 text-right font-mono tabular-nums text-rose-400">${fmtRp(wExp)}</td>
+            <td class="py-3 px-3 text-right font-mono tabular-nums font-semibold ${wNet >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${fmtRp(wNet)}</td>
+            <td class="py-3 px-3 text-center">${statusBadge}</td>
+          </tr>
+        `;
+      }).join('');
+
+      return `
+        ${settingsCard}
+
+        <section class="glass-card rounded-2xl p-5 sm:p-6 mb-6">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
+            <div>
+              <h2 class="text-lg sm:text-xl font-bold text-white">Rekap Bulanan — ${esc(state.monthLabel)}</h2>
+              <p class="text-xs sm:text-sm text-slate-300/80">${summary.filledWeeksCount} dari 4 minggu terisi · Total ${state.transactions.length} transaksi</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              ${summary.weekSummaries.map(w => w.count > 0
+                ? `<button type="button" data-jump-week="${w.key}" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 hover:bg-emerald-500/30 transition">${w.label}: ${w.count} trx</button>`
+                : `<button type="button" data-jump-week="${w.key}" class="px-2.5 py-1 rounded-full text-xs font-medium bg-slate-900/70 text-slate-300 border border-slate-600/50 hover:bg-slate-800 transition">${w.label}: Kosong</button>`
+              ).join('')}
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="rounded-xl bg-slate-950/55 border border-sky-400/20 p-4">
+              <div class="text-xs text-slate-300/80">Total Pemasukan Kas</div>
+              <div class="text-2xl font-bold font-mono tabular-nums text-emerald-400 mt-1">${fmtRp(summary.totalPemasukan)}</div>
+              <div class="flex flex-wrap gap-1.5 mt-2">
+                <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-500/20 text-amber-200 border border-amber-400/30">Diskon: -${fmtRp(summary.totalDiskonRp)}</span>
+                <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-sky-500/20 text-sky-200 border border-sky-400/30">Bonus: +${summary.totalBonusRobux.toLocaleString('id-ID')} RBX</span>
+              </div>
+            </div>
+            <div class="rounded-xl bg-slate-950/55 border border-sky-400/20 p-4">
+              <div class="text-xs text-slate-300/80">Total Pengeluaran (${state.giftMode === 'cash' ? 'Kas Asli' : 'Sesuai Sheet'})</div>
+              <div class="text-2xl font-bold font-mono tabular-nums text-rose-400 mt-1">${fmtRp(activeExp)}</div>
+              <div class="text-[11px] text-slate-400 mt-1">Hadiah/Non-Kas: ${fmtRp(summary.totalGiftNonCash)}</div>
+            </div>
+            <div class="rounded-xl bg-slate-950/55 border border-sky-400/20 p-4">
+              <div class="text-xs text-slate-300/80">Net Profit / Arus Kas</div>
+              <div class="text-2xl font-bold font-mono tabular-nums ${activeNet >= 0 ? 'text-emerald-400' : 'text-rose-400'} mt-1">${fmtRp(activeNet)}</div>
+              <div class="text-[11px] text-slate-400 mt-1">Rate Efektif: ${fmtRate(summary.effSellRate)}/Rb</div>
+            </div>
+            <div class="rounded-xl bg-indigo-950/55 border border-indigo-400/35 p-4">
+              <div class="text-xs text-indigo-200 font-semibold">Estimasi Laba Kotor Riil (@HPP)</div>
+              <div class="mt-1">${hppCard}</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="glass-card rounded-2xl p-5 sm:p-6 mb-6">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="text-base font-bold text-white">Ringkasan Mingguan Otomatis</h3>
+            <span class="text-xs text-slate-300/80">Klik baris minggu untuk langsung pindah tab</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left min-w-[820px]">
+              <thead>
+                <tr class="border-b border-slate-700/80 text-[11px] uppercase tracking-wider text-slate-300/80">
+                  <th class="py-2.5 px-3">Minggu</th>
+                  <th class="py-2.5 px-3">Periode</th>
+                  <th class="py-2.5 px-3 text-right">Trx</th>
+                  <th class="py-2.5 px-3 text-right">Stok Awal</th>
+                  <th class="py-2.5 px-3 text-right">Masuk</th>
+                  <th class="py-2.5 px-3 text-right">Keluar</th>
+                  <th class="py-2.5 px-3 text-right">Saldo Akhir</th>
+                  <th class="py-2.5 px-3 text-right">Pemasukan</th>
+                  <th class="py-2.5 px-3 text-right">Pengeluaran</th>
+                  <th class="py-2.5 px-3 text-right">NET (RP)</th>
+                  <th class="py-2.5 px-3 text-center">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${weekRowsHTML}
+                <tr class="bg-slate-900/90 font-bold text-white">
+                  <td class="py-3 px-3" colspan="2">TOTAL BULANAN</td>
+                  <td class="py-3 px-3 text-right font-mono tabular-nums">${state.transactions.length}</td>
+                  <td class="py-3 px-3 text-right font-mono tabular-nums">${summary.startStock.toLocaleString('id-ID')}</td>
+                  <td class="py-3 px-3 text-right font-mono tabular-nums text-sky-300">+${summary.totalMasuk.toLocaleString('id-ID')}</td>
+                  <td class="py-3 px-3 text-right font-mono tabular-nums text-amber-300">-${summary.totalKeluar.toLocaleString('id-ID')}</td>
+                  <td class="py-3 px-3 text-right font-mono tabular-nums">${summary.endStock.toLocaleString('id-ID')}</td>
+                  <td class="py-3 px-3 text-right font-mono tabular-nums text-emerald-400">${fmtRp(summary.totalPemasukan)}</td>
+                  <td class="py-3 px-3 text-right font-mono tabular-nums text-rose-400">${fmtRp(activeExp)}</td>
+                  <td class="py-3 px-3 text-right font-mono tabular-nums text-emerald-300">${fmtRp(activeNet)}</td>
+                  <td class="py-3 px-3 text-center text-xs text-slate-300">${summary.filledWeeksCount}/4</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <div class="glass-card rounded-2xl p-5 lg:col-span-2">
+            <h3 class="text-sm font-bold text-white mb-3">Pemasukan vs Pengeluaran vs Bersih per Minggu</h3>
+            <div class="h-64"><canvas id="chart-weekly-bar"></canvas></div>
+          </div>
+          <div class="glass-card rounded-2xl p-5">
+            <h3 class="text-sm font-bold text-white mb-3">Komposisi Robux Keluar</h3>
+            <div class="h-64"><canvas id="chart-outflow-doughnut"></canvas></div>
+          </div>
+          <div class="glass-card rounded-2xl p-5 lg:col-span-3">
+            <h3 class="text-sm font-bold text-white mb-3">Tren Saldo Stok Robux (Carryover → W4)</h3>
+            <div class="h-64"><canvas id="chart-stock-line"></canvas></div>
+          </div>
+        </section>
+      `;
+    }
+
+    function renderWeekHTML(summary) {
+      const ws = summary.weekSummaries.find(w => w.key === activeTab) || summary.weekSummaries[0];
+      const isClient = viewMode === 'client';
+      const editingTx = editingId ? state.transactions.find(t => t.id === editingId) : null;
+
+      const formCard = isClient ? '' : `
+        <section class="glass-card rounded-2xl p-5 sm:p-6 mb-6">
+          <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 mb-4">
+            <div>
+              <h2 class="text-base sm:text-lg font-bold text-white">${editingTx ? 'Edit Transaksi' : 'Input Transaksi Manual'} — ${ws.label}</h2>
+              <p class="text-xs text-slate-400">Saldo awal ${ws.label}: <span class="font-mono text-sky-300">${ws.startStock.toLocaleString('id-ID')} Rb</span> · Otomatis mengalir ke minggu berikutnya</p>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" data-quick="sold" class="quick-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 transition">+ Sold Robux</button>
+              <button type="button" data-quick="sold-disc" class="quick-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 hover:bg-cyan-500/25 transition">+ Sold + Diskon</button>
+              <button type="button" data-quick="sold-round" class="quick-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-violet-500/15 text-violet-300 border border-violet-500/30 hover:bg-violet-500/25 transition">+ Sold + Genap RBX</button>
+              <button type="button" data-quick="gift" class="quick-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30 hover:bg-amber-500/25 transition">+ Gift Viewers</button>
+              <button type="button" data-quick="restock" class="quick-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30 hover:bg-sky-500/25 transition">+ Restok</button>
+            </div>
+          </div>
+
+          <form id="tx-form" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3.5">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Tanggal</label>
+              <input id="tx-date" type="date" value="${esc(editingTx?.date || getTodayISO())}" class="w-full rounded-xl bg-slate-950/80 border border-slate-700/80 px-3 py-2 text-sm text-white" required />
+            </div>
+            <div class="lg:col-span-2">
+              <label class="block text-xs text-slate-400 mb-1">Keterangan Transaksi</label>
+              <input id="tx-desc" type="text" placeholder="Contoh: Sold Robux / Gift Viewers" value="${esc(editingTx?.desc || '')}" class="w-full rounded-xl bg-slate-950/80 border border-slate-700/80 px-3 py-2 text-sm text-white" required />
+            </div>
+          </div>
+
+          <form id="tx-form" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3.5">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Tanggal</label>
+              <input id="tx-date" type="date" value="${esc(editingTx?.date || getTodayISO())}" class="w-full rounded-xl bg-slate-950/80 border border-slate-700/80 px-3 py-2 text-sm text-white" required />
+            </div>
+            <div class="lg:col-span-2">
+              <label class="block text-xs text-slate-400 mb-1">Keterangan Transaksi</label>
+              <input id="tx-desc" type="text" placeholder="Contoh: Jual Robux / Hadiah Penonton" value="${esc(editingTx?.desc || '')}" class="w-full rounded-xl bg-slate-950/80 border border-slate-700/80 px-3 py-2 text-sm text-white" required />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Status Stok Robux</label>
+              <select id="tx-stock-status" class="w-full rounded-xl bg-slate-950/80 border border-slate-700/80 px-3 py-2 text-sm text-white">
+                <option value="Stok Keluar" ${(editingTx?.stockStatus || 'Stok Keluar') === 'Stok Keluar' ? 'selected' : ''}>Stok Keluar</option>
+                <option value="Stok Masuk" ${editingTx?.stockStatus === 'Stok Masuk' ? 'selected' : ''}>Stok Masuk</option>
+                <option value="Tidak Ada" ${editingTx?.stockStatus === 'Tidak Ada' ? 'selected' : ''}>Tidak Ada</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Jumlah Robux Dasar</label>
+              <input id="tx-qty" type="number" min="0" step="1" value="${esc(editingTx?.qty ?? 0)}" class="w-full rounded-xl bg-slate-950/80 border border-slate-700/80 px-3 py-2 text-sm font-mono text-white" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Rate / Robux (Rp)</label>
+              <input id="tx-rate" type="number" min="0" step="any" value="${esc(editingTx?.rate ?? state.defaultRate)}" class="w-full rounded-xl bg-slate-950/80 border border-slate-700/80 px-3 py-2 text-sm font-mono text-white" />
+            </div>
+
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Status Kas Rupiah</label>
+              <select id="tx-cash-status" class="w-full rounded-xl bg-slate-950/80 border border-slate-700/80 px-3 py-2 text-sm text-white">
+                <option value="Pemasukan" ${(editingTx?.cashStatus || 'Pemasukan') === 'Pemasukan' ? 'selected' : ''}>Pemasukan</option>
+                <option value="Pengeluaran" ${editingTx?.cashStatus === 'Pengeluaran' ? 'selected' : ''}>Pengeluaran</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Tipe Penyesuaian</label>
+              <select id="tx-adj-type" class="w-full rounded-xl bg-slate-950/80 border border-slate-700/80 px-3 py-2 text-sm text-white">
+                <option value="Normal" ${(editingTx?.adjType || 'Normal') === 'Normal' ? 'selected' : ''}>Normal</option>
+                <option value="Diskon" ${editingTx?.adjType === 'Diskon' ? 'selected' : ''}>Diskon Harga (Rp)</option>
+                <option value="Genap" ${editingTx?.adjType === 'Genap' ? 'selected' : ''}>Genap / Bonus Robux</option>
+                <option value="Keduanya" ${editingTx?.adjType === 'Keduanya' ? 'selected' : ''}>Keduanya</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Nominal Diskon (Rp)</label>
+              <input id="tx-discount" type="number" min="0" step="1" value="${esc(editingTx?.discountRp ?? 0)}" class="w-full rounded-xl bg-slate-950/80 border border-slate-700/80 px-3 py-2 text-sm font-mono text-white" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Bonus / Pembulatan RBX</label>
+              <input id="tx-bonus" type="number" min="0" step="1" value="${esc(editingTx?.bonusRobux ?? 0)}" class="w-full rounded-xl bg-slate-950/80 border border-slate-700/80 px-3 py-2 text-sm font-mono text-white" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Total Rupiah (Rp)</label>
+              <div class="flex items-center gap-1.5">
+                <input id="tx-total" type="number" min="0" step="1" value="${esc(editingTx?.totalRp ?? 0)}" class="w-full rounded-xl bg-slate-950/80 border border-slate-700/80 px-3 py-2 text-sm font-mono text-white" required />
+                <button id="tx-manual-toggle" type="button" title="Kunci / Buka Total Manual" class="px-2.5 py-2 rounded-xl text-xs font-mono border transition ${manualTotalEnabled ? 'bg-amber-500/20 border-amber-400 text-amber-200' : 'bg-slate-900 border-slate-700 text-slate-400'}">M</button>
+              </div>
+            </div>
+            <div class="flex items-end">
+              <label class="inline-flex items-center gap-2 text-xs text-slate-300 py-2 cursor-pointer">
+                <input id="tx-gift-noncash" type="checkbox" ${editingTx?.isGiftNonCash ? 'checked' : ''} class="rounded border-slate-600 bg-slate-900 text-amber-500" />
+                <span>Hadiah / Non-Kas</span>
+              </label>
+            </div>
+
+            <div class="lg:col-span-3">
+              <label class="block text-xs text-slate-400 mb-1">Catatan / Penyesuaian Pembeli</label>
+              <input id="tx-note" type="text" placeholder="Contoh: Diskon 2rb pembeli langganan / dibulatkan 312 -> 315" value="${esc(editingTx?.note || '')}" class="w-full rounded-xl bg-slate-950/80 border border-slate-700/80 px-3 py-2 text-sm text-white" />
+            </div>
+            <div class="lg:col-span-2">
+              <label class="block text-xs text-slate-400 mb-1">Bukti / Tautan</label>
+              <input id="tx-proof" type="text" placeholder="https://... atau Grup WA Faqtory" value="${esc(editingTx?.proof || '')}" class="w-full rounded-xl bg-slate-950/80 border border-slate-700/80 px-3 py-2 text-sm text-white" />
+            </div>
+            <div class="flex items-end gap-2">
+              <button type="submit" class="flex-1 py-2.5 px-4 rounded-xl text-sm font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 transition">${editingTx ? 'Simpan' : 'Tambah'}</button>
+              ${editingTx ? `<button id="tx-cancel-edit" type="button" class="py-2.5 px-3 rounded-xl text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 transition">Batal</button>` : ''}
+            </div>
+          </form>
+
+          <div id="tx-live-preview" class="mt-4 rounded-xl bg-slate-950/75 border border-slate-800 px-4 py-2.5 text-xs text-slate-300 flex flex-wrap items-center gap-x-5 gap-y-1"></div>
+        </section>
+      `;
+
+      const rowsHTML = ws.rows.length === 0
+        ? `<tr><td colspan="${isClient ? 10 : 11}" class="py-10 text-center text-slate-400">Belum ada transaksi di ${ws.label}.</td></tr>`
+        : ws.rows.map((t, idx) => {
+            const grossNormal = Math.round(num(t.qty) * num(t.rate));
+            const disc = t.cashStatus === 'Pemasukan' ? Math.max(0, grossNormal - num(t.totalRp)) : 0;
+            const bonus = num(t.bonusRobux);
+            const effRate = t.qty > 0 ? num(t.totalRp) / num(t.qty) : 0;
+            const badges = [];
+            if (disc > 0) badges.push(`<span class="inline-block px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 text-[10px] font-semibold">Diskon -${fmtRp(disc)}</span>`);
+            if (bonus > 0) badges.push(`<span class="inline-block px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-300 border border-violet-500/30 text-[10px] font-semibold">Genap +${bonus} RBX</span>`);
+            if (t.isGiftNonCash) badges.push(`<span class="inline-block px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[10px] font-semibold">Hadiah/Non-Kas</span>`);
+
+            const rbxText = t.stockStatus === 'Tidak Ada'
+              ? '0'
+              : bonus > 0
+                ? `${(num(t.qty) + bonus).toLocaleString('id-ID')} <span class="text-[10px] text-violet-300">(${num(t.qty)}+${bonus})</span>`
+                : num(t.qty).toLocaleString('id-ID');
+
+            const proofHTML = isUrl(t.proof)
+              ? `<a href="${esc(t.proof)}" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline text-xs">Lihat Bukti</a>`
+              : (t.proof ? `<span class="text-slate-400 text-xs">${esc(t.proof)}</span>` : '<span class="text-slate-600">—</span>');
+
+            const actionCell = isClient ? '' : `
+              <td class="py-2.5 px-3 text-right whitespace-nowrap">
+                <div class="inline-flex items-center gap-1">
+                  <button type="button" data-edit-id="${esc(t.id)}" class="px-2 py-1 rounded-lg text-xs bg-slate-800 hover:bg-slate-700 text-slate-200">Edit</button>
+                  <select data-move-id="${esc(t.id)}" class="rounded-lg text-xs bg-slate-900 border border-slate-700 text-slate-300 px-1.5 py-1">
+                    <option value="">Pindah</option>
+                    ${WEEKS.filter(x => x.key !== ws.key).map(x => `<option value="${x.key}">${x.label}</option>`).join('')}
+                  </select>
+                  <button type="button" data-del-id="${esc(t.id)}" class="px-2 py-1 rounded-lg text-xs bg-rose-950/70 hover:bg-rose-900 text-rose-200 border border-rose-800/60">Hapus</button>
+                </div>
+              </td>
+            `;
+
+            return `
+              <tr class="border-b border-slate-800/70 hover:bg-slate-800/40 transition">
+                <td class="py-2.5 px-3 font-mono text-xs text-slate-400">${idx + 1}</td>
+                <td class="py-2.5 px-3 font-mono text-xs text-slate-300 whitespace-nowrap">${esc(t.date)}</td>
+                <td class="py-2.5 px-3">
+                  <div class="font-medium text-white">${esc(t.desc)}</div>
+                  ${t.note ? `<div class="text-[11px] text-slate-400 mt-0.5">${esc(t.note)}</div>` : ''}
+                  ${badges.length ? `<div class="flex flex-wrap gap-1 mt-1">${badges.join('')}</div>` : ''}
+                </td>
+                <td class="py-2.5 px-3 text-xs text-slate-300 whitespace-nowrap">${esc(t.stockStatus)}</td>
+                <td class="py-2.5 px-3 text-right font-mono tabular-nums text-white whitespace-nowrap">${rbxText}</td>
+                <td class="py-2.5 px-3 text-right font-mono tabular-nums text-xs text-slate-300 whitespace-nowrap">${fmtRate(t.rate)}${t.qty > 0 && Math.abs(effRate - t.rate) > 0.25 ? `<div class="text-[10px] text-amber-300">efektif ${fmtRate(effRate)}</div>` : ''}</td>
+                <td class="py-2.5 px-3 whitespace-nowrap">
+                  <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${t.cashStatus === 'Pemasukan' ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' : 'bg-rose-500/15 text-rose-300 border border-rose-500/30'}">${esc(t.cashStatus)}</span>
+                </td>
+                <td class="py-2.5 px-3 text-right font-mono tabular-nums font-semibold ${t.cashStatus === 'Pemasukan' ? 'text-emerald-300' : 'text-rose-300'} whitespace-nowrap">${fmtRp(t.totalRp)}</td>
+                <td class="py-2.5 px-3 whitespace-nowrap">${proofHTML}</td>
+                ${actionCell}
+              </tr>
+            `;
+          }).join('');
+
+      const wNet = state.giftMode === 'cash' ? ws.netCash : ws.netSheet;
+      const wExp = state.giftMode === 'cash' ? ws.pengeluaranCash : ws.pengeluaranSheet;
+
+      return `
+        ${formCard}
+
+        <section class="glass-card rounded-2xl p-5 sm:p-6">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+            <div>
+              <h3 class="text-base sm:text-lg font-bold text-white">Daftar Transaksi — ${ws.label} (${esc(ws.period)})</h3>
+              <p class="text-xs text-slate-400">Stok Awal: <span class="font-mono text-white">${ws.startStock.toLocaleString('id-ID')}</span> · Masuk: <span class="font-mono text-sky-300">+${ws.masuk.toLocaleString('id-ID')}</span> · Keluar: <span class="font-mono text-amber-300">-${ws.keluar.toLocaleString('id-ID')}</span> · Saldo Akhir: <span class="font-mono text-emerald-300">${ws.endStock.toLocaleString('id-ID')}</span></p>
+            </div>
+            ${isClient ? '' : `
+              <div class="flex items-center gap-2">
+                <input id="week-period-input" type="text" value="${esc(ws.period)}" class="rounded-xl bg-slate-950/80 border border-slate-700/80 px-3 py-1.5 text-xs text-white w-44" placeholder="Label periode..." />
+                <button id="save-week-period-btn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">Simpan Periode</button>
+              </div>
+            `}
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left min-w-[880px]">
+              <thead>
+                <tr class="border-b border-slate-700/80 text-[11px] uppercase tracking-wider text-slate-400">
+                  <th class="py-2.5 px-3">#</th>
+                  <th class="py-2.5 px-3">Tanggal</th>
+                  <th class="py-2.5 px-3">Keterangan &amp; Catatan</th>
+                  <th class="py-2.5 px-3">Status Stok</th>
+                  <th class="py-2.5 px-3 text-right">Robux</th>
+                  <th class="py-2.5 px-3 text-right">Rate</th>
+                  <th class="py-2.5 px-3">Kas</th>
+                  <th class="py-2.5 px-3 text-right">Total (Rp)</th>
+                  <th class="py-2.5 px-3">Bukti</th>
+                  ${isClient ? '' : '<th class="py-2.5 px-3 text-right">Aksi</th>'}
+                </tr>
+              </thead>
+              <tbody>${rowsHTML}</tbody>
+              <tfoot>
+                <tr class="bg-slate-900/90 font-semibold text-white border-t border-slate-700">
+                  <td class="py-3 px-3" colspan="4">Akumulasi ${ws.label} (${ws.count} transaksi)</td>
+                  <td class="py-3 px-3 text-right font-mono tabular-nums text-amber-300">-${ws.keluar.toLocaleString('id-ID')}</td>
+                  <td class="py-3 px-3 text-right text-xs text-slate-400" colspan="2">
+                    Total Akumulasi: <span class="font-mono text-sky-300">${fmtRp(ws.grossAkumulasi)}</span> · Kas: <span class="font-mono text-emerald-400">${fmtRp(ws.pemasukan)}</span> / <span class="font-mono text-rose-400">${fmtRp(wExp)}</span>
+                  </td>
+                  <td class="py-3 px-3 text-right font-mono tabular-nums ${wNet >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${fmtRp(wNet)}</td>
+                  <td class="py-3 px-3" colspan="${isClient ? 1 : 2}"></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </section>
+      `;
+    }
+
+    function renderNalarHTML(summary) {
+      if (viewMode === 'client') {
+        activeTab = 'rekap';
+        return renderRekapHTML(summary);
+      }
+      const lastTx = state.transactions[state.transactions.length - 1] || {
+        desc: 'Contoh Jual Robux',
+        qty: 312,
+        rate: 160,
+        adjType: 'Keduanya',
+        discountRp: 2000,
+        bonusRobux: 3,
+        totalRp: 47920
+      };
+      return `
+        <section class="glass-card rounded-2xl p-5 sm:p-6 space-y-5">
+          <div>
+            <h2 class="text-lg font-bold text-white">Nalar Logika — Cara Kerja Alat Ini Secara Langsung</h2>
+            <p class="text-sm text-slate-400 mt-1">Setiap perubahan transaksi di Week 1–4 langsung menggerakkan saldo berjalan, diskon, dan rekap bulanan.</p>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="rounded-xl bg-slate-950/75 border border-slate-800 p-4">
+              <div class="text-xs text-slate-400">1. INPUT</div>
+              <div class="text-xl font-bold font-mono text-white mt-1">${state.transactions.length} Baris</div>
+              <div class="text-xs text-slate-400 mt-1">Tersimpan di Array <code class="text-sky-300">transactions</code></div>
+            </div>
+            <div class="rounded-xl bg-slate-950/75 border border-slate-800 p-4">
+              <div class="text-xs text-slate-400">2. PROSES (.FILTER/.REDUCE)</div>
+              <div class="text-xl font-bold font-mono text-emerald-400 mt-1">${fmtRp(summary.totalPemasukan)}</div>
+              <div class="text-xs text-rose-400 mt-1">- ${fmtRp(summary.totalPengeluaranSheet)}</div>
+            </div>
+            <div class="rounded-xl bg-slate-950/75 border border-slate-800 p-4">
+              <div class="text-xs text-slate-400">3. CARRYOVER STOK</div>
+              <div class="text-xl font-bold font-mono text-sky-400 mt-1">${fmtRbx(summary.endStock)}</div>
+              <div class="text-xs text-slate-400 mt-1">Mengalir otomatis W1 → W4</div>
+            </div>
+            <div class="rounded-xl bg-slate-950/75 border border-slate-800 p-4">
+              <div class="text-xs text-slate-400">4. OUTPUT BULANAN</div>
+              <div class="text-xl font-bold font-mono text-emerald-300 mt-1">${fmtRp(summary.totalNetSheet)}</div>
+              <div class="text-xs text-slate-400 mt-1">Net Profit ${esc(state.monthLabel)}</div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div class="rounded-xl bg-slate-950/75 border border-slate-800 p-4 space-y-2">
+              <h3 class="text-sm font-bold text-white">1. Struktur Data (Array &amp; Object)</h3>
+              <p class="text-xs text-slate-400 leading-relaxed">Di spreadsheet, 1 transaksi itu 1 baris mendatar. Di kodingan, 1 baris disimpan sebagai <strong class="text-slate-200">Object JSON</strong>, lalu semua baris dikumpulin dalam 1 wadah <strong class="text-slate-200">Array</strong>. Ini bentuk asli baris terakhir lu:</p>
+              <pre class="rounded-xl bg-slate-950 border border-slate-800 p-3.5 text-xs font-mono text-sky-200 overflow-x-auto">${esc(JSON.stringify(lastTx, null, 2))}</pre>
+            </div>
+
+            <div class="rounded-xl bg-slate-950/75 border border-slate-800 p-4 space-y-3">
+              <h3 class="text-sm font-bold text-white">2. Penyaringan (.filter)</h3>
+              <p class="text-xs text-slate-400 leading-relaxed">Kalau di Sheets lu biasanya bikin kolom terpisah atau cek manual satu-satu, di JS kita cukup saring pakai <code class="text-sky-300">.filter()</code>. Hasil saat ini dari data lu:</p>
+              <div class="grid grid-cols-2 gap-2.5 text-xs font-mono">
+                <div class="rounded-lg bg-emerald-500/10 border border-emerald-500/30 px-3 py-2 text-emerald-300">Pemasukan: <strong>${state.transactions.filter(t => t.cashStatus === 'Pemasukan').length} baris</strong></div>
+                <div class="rounded-lg bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-rose-300">Pengeluaran: <strong>${state.transactions.filter(t => t.cashStatus === 'Pengeluaran').length} baris</strong></div>
+                <div class="rounded-lg bg-sky-500/10 border border-sky-500/30 px-3 py-2 text-sky-300">Sold Robux: <strong>${state.transactions.filter(t => t.cashStatus === 'Pemasukan' && t.stockStatus === 'Stok Keluar').length} baris</strong></div>
+                <div class="rounded-lg bg-amber-500/10 border border-amber-500/30 px-3 py-2 text-amber-300">Gift/Non-Kas: <strong>${state.transactions.filter(t => t.isGiftNonCash).length} baris</strong></div>
+              </div>
+              <pre class="rounded-xl bg-slate-950 border border-slate-800 p-3 text-xs font-mono text-slate-300 overflow-x-auto">const masuk = transactions.filter(t =&gt; t.cashStatus === 'Pemasukan');
+const gift = transactions.filter(t =&gt; t.isGiftNonCash === true);</pre>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div class="rounded-xl bg-slate-950/75 border border-slate-800 p-4 space-y-2">
+              <h3 class="text-sm font-bold text-white">3. Penjumlahan Otomatis (.reduce)</h3>
+              <p class="text-xs text-slate-400 leading-relaxed">Setelah disaring, <code class="text-emerald-300">.reduce()</code> menjumlahkan seluruh angka jadi satu nilai total (kas masuk, nilai gift non-kas, dan diskon pembeli).</p>
+            </div>
+            <div class="rounded-xl bg-slate-950/75 border border-slate-800 p-4 space-y-2">
+              <h3 class="text-sm font-bold text-white">4. Carryover Stok (W1 → W2 → W3 → W4)</h3>
+              <p class="text-xs text-slate-400 leading-relaxed">Saldo akhir tiap minggu otomatis menjadi stok awal minggu berikutnya, sehingga tidak perlu salin-tempel rumus manual di tiap tab.</p>
+            </div>
+          </div>
+        </section>
+      `;
+    }
+
+    function render() {
+      if (viewMode === 'client' && activeTab === 'nalar') {
+        activeTab = 'rekap';
+      }
+      const summary = computeAllWeeks();
+      const isClient = viewMode === 'client';
+
+      const bannerHTML = isClient ? `
+        <div class="bg-emerald-950/90 border-b border-emerald-500/40 text-emerald-100">
+          <div class="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+            <span class="font-medium">🟢 Mode Share Klien Aktif — Tampilan bersih <strong class="text-white">Read-Only</strong> (form input &amp; tombol edit disembunyikan)</span>
+            <button type="button" onclick="exitClientShareView()" class="px-3 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold transition">Keluar ke Mode Admin</button>
+          </div>
+        </div>
+      ` : '';
+
+      const tabs = [
+        { key: 'rekap', label: 'Rekap Bulanan' },
+        ...WEEKS.map(w => ({
+          key: w.key,
+          label: w.label,
+          badge: summary.weekSummaries.find(x => x.key === w.key)?.count ?? 0
+        })),
+        ...(isClient ? [] : [{ key: 'nalar', label: '💡 Nalar Logika' }])
+      ];
+
+      const tabsHTML = tabs.map(t => {
+        const active = activeTab === t.key;
+        return `
+          <button type="button" data-tab="${t.key}" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition inline-flex items-center gap-2 ${active ? 'bg-slate-800/90 text-white border border-slate-600/80 shadow' : 'bg-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-900/70'}">
+            <span>${t.label}</span>
+            ${t.badge !== undefined ? `<span class="px-1.5 py-0.5 rounded-md text-[10px] font-mono ${active ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-emerald-300'}">${t.badge}</span>` : ''}
+          </button>
+        `;
+      }).join('');
+
+      const adminActionsHTML = isClient ? '' : `
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="export-csv-btn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition">📄 Ekspor CSV</button>
+          <button id="backup-json-btn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition">💾 Cadangan JSON</button>
+          <button id="import-json-btn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition">📥 Impor JSON</button>
+          <button id="reset-btn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-rose-950/70 hover:bg-rose-900 text-rose-200 border border-rose-800/70 transition">🗑️ Reset</button>
+          <button type="button" onclick="copyShareLink()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-600/25 hover:bg-emerald-600/35 text-emerald-200 border border-emerald-500/50 transition">🔗 Salin Link Rekap</button>
+        </div>
+      `;
+
+      const modeSwitchHTML = `
+        <div class="inline-flex items-center p-1 rounded-full bg-slate-950/90 border border-slate-800 shrink-0">
+          <button id="mode-admin-btn" type="button" class="px-3.5 py-1.5 rounded-full text-xs font-semibold transition ${!isClient ? 'bg-sky-500 text-slate-950 shadow' : 'text-slate-400 hover:text-white'}">Mode Admin (Edit)</button>
+          <button id="mode-client-btn" type="button" class="px-3.5 py-1.5 rounded-full text-xs font-semibold transition ${isClient ? 'bg-emerald-500 text-slate-950 shadow' : 'text-slate-400 hover:text-white'}">Mode Share Klien (Read-Only)</button>
+        </div>
+      `;
+
+      const bodyHTML = activeTab === 'rekap'
+        ? renderRekapHTML(summary)
+        : activeTab === 'nalar'
+          ? renderNalarHTML(summary)
+          : renderWeekHTML(summary);
+
+      document.getElementById('app').innerHTML = `
+        ${bannerHTML}
+        <header class="border-b border-slate-800/80 bg-slate-950/75 backdrop-blur sticky top-0 z-30">
+          <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 space-y-3">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+              <div class="flex items-center gap-3 flex-wrap">
+                <div class="w-9 h-9 rounded-xl bg-sky-500/20 border border-sky-400/40 flex items-center justify-center text-sky-300 font-extrabold text-sm">📦</div>
+                <div>
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <h1 class="text-base sm:text-lg font-extrabold text-white tracking-tight">FAQTORY.ID</h1>
+                    <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30">MVP Kosongan</span>
+                  </div>
+                  <p class="text-xs text-slate-400">Robux Tracker &amp; Auto Rekap Bulanan</p>
+                </div>
+                <div class="hidden sm:flex items-center gap-2 ml-2 text-xs text-slate-400">
+                  <span>Periode:</span>
+                  <span class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-slate-200 font-medium">${esc(state.monthLabel)}</span>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center gap-2.5">
+                ${adminActionsHTML}
+                ${modeSwitchHTML}
+              </div>
+            </div>
+            <nav class="flex items-center gap-1.5 overflow-x-auto pb-0.5">${tabsHTML}</nav>
+          </div>
+        </header>
+        <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex-1">
+          ${bodyHTML}
+        </main>
+      `;
+
+      bindEvents(summary);
+      if (activeTab === 'rekap') {
+        renderCharts(summary);
+      }
+    }
+
+    function updateFormPreview() {
+      const preview = document.getElementById('tx-live-preview');
+      if (!preview) return;
+      const stockStatus = document.getElementById('tx-stock-status')?.value || 'Stok Keluar';
+      const cashStatus = document.getElementById('tx-cash-status')?.value || 'Pemasukan';
+      const adjType = document.getElementById('tx-adj-type')?.value || 'Normal';
+      const qty = stockStatus === 'Tidak Ada' ? 0 : Math.max(0, Math.round(num(document.getElementById('tx-qty')?.value)));
+      const rate = Math.max(0, num(document.getElementById('tx-rate')?.value));
+      const bonus = stockStatus === 'Stok Keluar' && (adjType === 'Genap' || adjType === 'Keduanya')
+        ? Math.max(0, Math.round(num(document.getElementById('tx-bonus')?.value)))
+        : 0;
+      const discInput = cashStatus === 'Pemasukan' && (adjType === 'Diskon' || adjType === 'Keduanya')
+        ? Math.max(0, Math.round(num(document.getElementById('tx-discount')?.value)))
+        : 0;
+
+      const grossNormal = Math.round(qty * rate);
+      const totalEl = document.getElementById('tx-total');
+      if (totalEl && !manualTotalEnabled && cashStatus === 'Pemasukan') {
+        totalEl.value = String(Math.max(0, grossNormal - discInput));
+      } else if (totalEl && !manualTotalEnabled && cashStatus === 'Pengeluaran' && stockStatus !== 'Tidak Ada') {
+        totalEl.value = String(grossNormal);
+      }
+
+      const finalTotal = Math.max(0, Math.round(num(totalEl?.value)));
+      const effDisc = cashStatus === 'Pemasukan' ? Math.max(0, grossNormal - finalTotal) : 0;
+      const effRate = qty > 0 ? finalTotal / qty : 0;
+
+      preview.innerHTML = `
+        <span>Harga Normal: <strong class="font-mono text-white">${fmtRp(grossNormal)}</strong></span>
+        <span>Diskon: <strong class="font-mono text-cyan-300">-${fmtRp(effDisc)}</strong></span>
+        <span>Robux Terkirim: <strong class="font-mono text-amber-300">${(qty + bonus).toLocaleString('id-ID')} Rb</strong></span>
+        <span>Rate Efektif: <strong class="font-mono text-emerald-300">${fmtRate(effRate)}/Rb</strong></span>
+      `;
+    }
+
+    function bindEvents(summary) {
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          activeTab = btn.dataset.tab;
+          editingId = null;
+          manualTotalEnabled = false;
+          render();
+        });
+      });
+
+      document.querySelectorAll('[data-jump-week]').forEach(el => {
+        el.addEventListener('click', () => {
+          activeTab = el.dataset.jumpWeek;
+          editingId = null;
+          manualTotalEnabled = false;
+          render();
+        });
+      });
+
+      document.getElementById('mode-admin-btn')?.addEventListener('click', () => {
+        if (isSharedSnapshot) {
+          exitClientShareView();
+          return;
+        }
+        viewMode = 'admin';
+        render();
+      });
+
+      document.getElementById('mode-client-btn')?.addEventListener('click', () => {
+        viewMode = 'client';
+        if (activeTab === 'nalar') activeTab = 'rekap';
+        editingId = null;
+        render();
+      });
+
+      document.querySelectorAll('.gift-mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.giftMode = btn.dataset.giftMode;
+          saveState();
+          render();
+        });
+      });
+
+      ['cfg-start-stock', 'cfg-default-rate', 'cfg-hpp'].forEach(id => {
+        document.getElementById(id)?.addEventListener('change', e => {
+          const val = Math.max(0, num(e.target.value));
+          if (id === 'cfg-start-stock') state.startStock = Math.round(val);
+          if (id === 'cfg-default-rate') state.defaultRate = val;
+          if (id === 'cfg-hpp') state.hpp = val;
+          saveState();
+          render();
+        });
+      });
+
+      document.getElementById('save-week-period-btn')?.addEventListener('click', () => {
+        const val = document.getElementById('week-period-input')?.value.trim();
+        if (val) {
+          state.weekPeriods[activeTab] = val;
+          saveState();
+          showToast('Label periode minggu diperbarui.', 'success');
+          render();
+        }
+      });
+
+      document.querySelectorAll('.quick-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const type = btn.dataset.quick;
+          editingId = null;
+          manualTotalEnabled = false;
+          const dateEl = document.getElementById('tx-date');
+          const descEl = document.getElementById('tx-desc');
+          const stockEl = document.getElementById('tx-stock-status');
+          const qtyEl = document.getElementById('tx-qty');
+          const rateEl = document.getElementById('tx-rate');
+          const cashEl = document.getElementById('tx-cash-status');
+          const adjEl = document.getElementById('tx-adj-type');
+          const discEl = document.getElementById('tx-discount');
+          const bonusEl = document.getElementById('tx-bonus');
+          const giftEl = document.getElementById('tx-gift-noncash');
+          if (!dateEl) return;
+
+          if (!dateEl.value) dateEl.value = getTodayISO();
+          rateEl.value = String(state.defaultRate || 160);
+          discEl.value = '0';
+          bonusEl.value = '0';
+          giftEl.checked = false;
+
+          if (type === 'sold') {
+            descEl.value = 'Sold Robux';
+            stockEl.value = 'Stok Keluar';
+            cashEl.value = 'Pemasukan';
+            adjEl.value = 'Normal';
+            qtyEl.value = '200';
+          } else if (type === 'sold-disc') {
+            descEl.value = 'Sold Robux (Diskon)';
+            stockEl.value = 'Stok Keluar';
+            cashEl.value = 'Pemasukan';
+            adjEl.value = 'Diskon';
+            qtyEl.value = '200';
+            discEl.value = '2000';
+          } else if (type === 'sold-round') {
+            descEl.value = 'Sold Robux (Genap RBX)';
+            stockEl.value = 'Stok Keluar';
+            cashEl.value = 'Pemasukan';
+            adjEl.value = 'Genap';
+            qtyEl.value = '312';
+            bonusEl.value = '3';
+          } else if (type === 'gift') {
+            descEl.value = 'Gift Viewers';
+            stockEl.value = 'Stok Keluar';
+            cashEl.value = 'Pengeluaran';
+            adjEl.value = 'Normal';
+            qtyEl.value = '50';
+            giftEl.checked = true;
+          } else if (type === 'restock') {
+            descEl.value = 'Restok Robux';
+            stockEl.value = 'Stok Masuk';
+            cashEl.value = 'Pengeluaran';
+            adjEl.value = 'Normal';
+            qtyEl.value = '1000';
+          }
+          updateFormPreview();
+        });
+      });
+
+      document.getElementById('tx-manual-toggle')?.addEventListener('click', () => {
+        manualTotalEnabled = !manualTotalEnabled;
+        updateFormPreview();
+        const btn = document.getElementById('tx-manual-toggle');
+        if (btn) {
+          btn.className = `px-2.5 py-2 rounded-xl text-xs font-mono border transition ${manualTotalEnabled ? 'bg-amber-500/20 border-amber-400 text-amber-200' : 'bg-slate-900 border-slate-700 text-slate-400'}`;
+        }
+      });
+
+      ['tx-stock-status', 'tx-cash-status', 'tx-adj-type', 'tx-qty', 'tx-rate', 'tx-discount', 'tx-bonus'].forEach(id => {
+        document.getElementById(id)?.addEventListener('input', updateFormPreview);
+        document.getElementById(id)?.addEventListener('change', updateFormPreview);
+      });
+      document.getElementById('tx-total')?.addEventListener('input', () => {
+        manualTotalEnabled = true;
+        updateFormPreview();
+      });
+
+      document.getElementById('tx-form')?.addEventListener('submit', e => {
+        e.preventDefault();
+        const tx = normalizeTransaction({
+          id: editingId || ('tx_' + Date.now().toString(36)),
+          week: activeTab,
+          date: document.getElementById('tx-date').value,
+          desc: document.getElementById('tx-desc').value,
+          stockStatus: document.getElementById('tx-stock-status').value,
+          qty: document.getElementById('tx-qty').value,
+          rate: document.getElementById('tx-rate').value,
+          cashStatus: document.getElementById('tx-cash-status').value,
+          adjType: document.getElementById('tx-adj-type').value,
+          discountRp: document.getElementById('tx-discount').value,
+          bonusRobux: document.getElementById('tx-bonus').value,
+          totalRp: document.getElementById('tx-total').value,
+          manualTotal: manualTotalEnabled,
+          isGiftNonCash: document.getElementById('tx-gift-noncash').checked,
+          note: document.getElementById('tx-note').value,
+          proof: document.getElementById('tx-proof').value
+        });
+
+        if (editingId) {
+          state.transactions = state.transactions.map(t => t.id === editingId ? tx : t);
+          editingId = null;
+          showToast('Transaksi diperbarui.', 'success');
+        } else {
+          state.transactions.push(tx);
+          showToast('Transaksi ditambahkan.', 'success');
+        }
+        manualTotalEnabled = false;
+        saveState();
+        render();
+      });
+
+      document.getElementById('tx-cancel-edit')?.addEventListener('click', () => {
+        editingId = null;
+        manualTotalEnabled = false;
+        render();
+      });
+
+      document.querySelectorAll('[data-edit-id]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          editingId = btn.dataset.editId;
+          const found = state.transactions.find(t => t.id === editingId);
+          manualTotalEnabled = Boolean(found?.manualTotal);
+          render();
+        });
+      });
+
+      document.querySelectorAll('[data-move-id]').forEach(sel => {
+        sel.addEventListener('change', () => {
+          const targetWeek = sel.value;
+          if (!targetWeek) return;
+          const id = sel.dataset.moveId;
+          state.transactions = state.transactions.map(t => t.id === id ? { ...t, week: targetWeek } : t);
+          saveState();
+          showToast(`Transaksi dipindah ke ${targetWeek.toUpperCase()}.`, 'info');
+          render();
+        });
+      });
+
+      document.querySelectorAll('[data-del-id]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.delId;
+          openConfirmModal('Hapus Transaksi', 'Yakin mau hapus transaksi ini?', () => {
+            state.transactions = state.transactions.filter(t => t.id !== id);
+            saveState();
+            showToast('Transaksi dihapus.', 'warning');
+            render();
+          });
+        });
+      });
+
+      document.getElementById('export-csv-btn')?.addEventListener('click', () => {
+        const headers = ['Minggu', 'Tanggal', 'Keterangan', 'Status Stok', 'Robux Dasar', 'Bonus RBX', 'Rate', 'Kas', 'Hadiah Non-Kas', 'Total Rp', 'Catatan', 'Bukti'];
+        const lines = [headers.join(',')];
+        state.transactions.forEach(t => {
+          const vals = [t.week, t.date, t.desc, t.stockStatus, t.qty, t.bonusRobux, t.rate, t.cashStatus, t.isGiftNonCash ? 'Ya' : 'Tidak', t.totalRp, t.note, t.proof]
+            .map(v => `"${String(v ?? '').replace(/"/g, '""')}"`);
+          lines.push(vals.join(','));
+        });
+        const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `faqtory-robux-${state.monthLabel.toLowerCase().replace(/\s+/g, '-')}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('CSV berhasil diunduh.', 'success');
+      });
+
+      document.getElementById('backup-json-btn')?.addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `faqtory-backup-${Date.now()}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Cadangan JSON berhasil diunduh.', 'success');
+      });
+
+      const importInput = document.getElementById('import-json-input');
+      document.getElementById('import-json-btn')?.addEventListener('click', () => importInput?.click());
+
+      document.getElementById('reset-btn')?.addEventListener('click', () => {
+        openConfirmModal('Reset Data Kosongan', 'Semua transaksi dan pengaturan bakal dikosongkan ke awal (Stok Awal 16.700 Rb). Lanjutkan?', () => {
+          state = getDefaultState();
+          editingId = null;
+          saveState();
+          showToast('Data berhasil direset ke kosongan.', 'warning');
+          render();
+        });
+      });
+
+      updateFormPreview();
+    }
+
+    document.getElementById('import-json-input')?.addEventListener('change', e => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result || '{}'));
+          state = hydrateStateFromParsed(parsed);
+          isSharedSnapshot = false;
+          viewMode = 'admin';
+          saveState();
+          render();
+          showToast('Cadangan JSON berhasil diimpor!', 'success');
+        } catch (err) {
+          showToast('File JSON tidak valid.', 'error');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    const sharedFromUrl = loadSharedStateFromURL();
+    if (sharedFromUrl) {
+      state = sharedFromUrl;
+      isSharedSnapshot = true;
+      viewMode = 'client';
+      activeTab = 'rekap';
+      showToast('Membuka rekap bersama (Mode Hanya Baca).', 'info');
+    }
+    render();
+  </script>
+</body>
+</html>
