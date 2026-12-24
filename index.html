@@ -336,17 +336,7 @@
 
     // Link share klien: bawa snapshot data yang sedang aktif (hasil impor/input lu)
     function buildShareURL() {
-      const payload = {
-        monthLabel: state.monthLabel,
-        startStock: state.startStock,
-        defaultRate: state.defaultRate,
-        hpp: state.hpp,
-        giftMode: state.giftMode,
-        weekPeriods: state.weekPeriods,
-        transactions: state.transactions
-      };
-      const encoded = encodeSharePayload(payload);
-      return `${window.location.origin}${window.location.pathname}?view=client#share=${encoded}`;
+      return `${window.location.origin}${window.location.pathname}?view=client`;
     }
 
     function copyTextFallback(text) {
@@ -1662,8 +1652,9 @@ const gift = transactions.filter(t =&gt; t.isGiftNonCash === true);</pre>
       showToast('Membuka rekap bersama (Mode Hanya Baca).', 'info');
       render();
     } else if (isClientQuery) {
-      // Kalau buka ?view=client tanpa #share, coba data.json dulu; kalau belum ada, tampilkan kosongan read-only
-      state = getDefaultState();
+      // Mode klien pendek: prioritaskan ./data.json, fallback ke localStorage jika tidak tersedia
+      const localState = loadState();
+      state = localState;
       isSharedSnapshot = true;
       viewMode = 'client';
       activeTab = 'rekap';
