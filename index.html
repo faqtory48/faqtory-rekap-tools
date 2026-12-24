@@ -71,7 +71,7 @@
   <input id="import-json-input" type="file" accept=".json,application/json" class="hidden" />
 
   <script>
-    const STORAGE_KEY = 'faqtory_robux_kosongan_v3_state';
+    const STORAGE_KEY = 'faqtory_robux_kosongan_v4_state';
     const WEEKS = [
       { key: 'w1', label: 'Week 1', defaultPeriod: '1–7 Des 2026', startDay: 1, endDay: 7 },
       { key: 'w2', label: 'Week 2', defaultPeriod: '8–14 Des 2026', startDay: 8, endDay: 14 },
@@ -360,7 +360,7 @@
     function copyShareLink() {
       const shareUrl = buildShareURL();
       if (copyTextFallback(shareUrl)) {
-        showToast('Link rekap klien tersalin! Siap tempel ke grup.', 'success');
+        showToast('Link rekap klien (?view=client) tersalin!', 'success');
       } else {
         showToast('Gagal salin otomatis di peramban ini.', 'warning');
       }
