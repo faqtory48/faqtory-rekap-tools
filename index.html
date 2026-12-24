@@ -279,7 +279,6 @@
       }
     }
 
-    // Helper: parse "Bulan YYYY" jadi { monthIdx, year, shortMonth } buat auto-sync label Week 1-4
     function parseMonthLabel(label) {
       const months = [
         { names: ['januari', 'jan'], short: 'Jan' },
@@ -334,7 +333,6 @@
     let manualTotalEnabled = false;
     let charts = { bar: null, line: null, doughnut: null };
 
-    // Link share klien: bawa snapshot data yang sedang aktif (hasil impor/input lu)
     function buildShareURL() {
       return `${window.location.origin}${window.location.pathname}?view=client`;
     }
@@ -1587,7 +1585,6 @@ const gift = transactions.filter(t =&gt; t.isGiftNonCash === true);</pre>
         .trim();
       if (!cleaned) throw new Error('EMPTY_JSON');
 
-      // Hilangkan komentar // atau /* */ kalau file JSON hasil copy-paste ada komentarnya
       const withoutComments = cleaned
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/(^|[^:\\])\/\/.*$/gm, '$1');
@@ -1605,7 +1602,6 @@ const gift = transactions.filter(t =&gt; t.isGiftNonCash === true);</pre>
       try {
         parsed = tryParse(withoutComments);
       } catch (e) {
-        // Fallback: ekstrak blok JSON terluar jika ada teks pembuka/penutup
         const firstObj = withoutComments.indexOf('{');
         const firstArr = withoutComments.indexOf('[');
         const start = firstObj === -1 ? firstArr : (firstArr === -1 ? firstObj : Math.min(firstObj, firstArr));
@@ -1652,7 +1648,6 @@ const gift = transactions.filter(t =&gt; t.isGiftNonCash === true);</pre>
       showToast('Membuka rekap bersama (Mode Hanya Baca).', 'info');
       render();
     } else if (isClientQuery) {
-      // Mode klien pendek: prioritaskan ./data.json, fallback ke localStorage jika tidak tersedia
       const localState = loadState();
       state = localState;
       isSharedSnapshot = true;
